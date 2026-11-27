@@ -3,13 +3,11 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import Image from 'next/image';
 import { databases } from '@/lib/appwrite/client';
 import {
   ArrowRight,
   PlusCircle,
   Loader2,
-  Image as ImageIcon,
   Trash2,
   CheckCircle2,
   Tag,
@@ -19,15 +17,9 @@ import {
 } from 'lucide-react';
 
 import KeySpecsEditor, { SpecItem, SPEC_TEMPLATES } from '../components/KeySpecsEditor';
+import ProductImagesManager, { ManagedProductImage } from '../components/ProductImagesManager';
 
 const DATABASE_ID = process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID || 'al_wasita_store';
-
-interface ImageItem {
-  id: string;
-  file: File;
-  previewUrl: string;
-  colorName: string;
-}
 
 export default function NewProductPage() {
   const router = useRouter();
@@ -58,8 +50,8 @@ export default function NewProductPage() {
   // الألوان
   const [colors, setColors] = useState(['أسود']);
 
-  // الصور المرفوعة مخصصة للألوان
-  const [imageItems, setImageItems] = useState<ImageItem[]>([]);
+  // الصور المرفوعة مخصصة للألوان وقابلة لإعادة الترتيب
+  const [imageItems, setImageItems] = useState<ManagedProductImage[]>([]);
 
   // جلب الأقسام عند تحميل الصفحة
   useEffect(() => {
@@ -143,32 +135,22 @@ export default function NewProductPage() {
   }
 
   // إدارة الصور
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
+  const handleFilesSelected = async (files: FileList) => {
     if (!files || files.length === 0) return;
 
-    const newItems: ImageItem[] = [];
+    const newItems: ManagedProductImage[] = [];
     for (let i = 0; i < files.length; i++) {
       const compressedFile = await compressImage(files[i]);
       newItems.push({
-        id: Math.random().toString(36).substring(7),
+        kind: 'new',
+        id: `new_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
         file: compressedFile,
         previewUrl: URL.createObjectURL(compressedFile),
-        colorName: colors[0] || '',
+        colorName: colors.find((c) => c.trim() !== '') || '',
       });
     }
 
     setImageItems((prev) => [...prev, ...newItems]);
-  };
-
-  const removeImageItem = (id: string) => {
-    setImageItems((prev) => prev.filter((item) => item.id !== id));
-  };
-
-  const updateImageColor = (id: string, colorName: string) => {
-    setImageItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, colorName } : item))
-    );
   };
 
   // إدارة النسخ
@@ -222,8 +204,10 @@ export default function NewProductPage() {
 
       const imageColorsList: string[] = [];
       imageItems.forEach((item) => {
-        formData.append('images', item.file);
-        imageColorsList.push(item.colorName || '');
+        if (item.kind === 'new') {
+          formData.append('images', item.file);
+          imageColorsList.push(item.colorName || '');
+        }
       });
       formData.append('imageColors', JSON.stringify(imageColorsList));
 
@@ -546,92 +530,16 @@ export default function NewProductPage() {
           </div>
         </div>
 
-        {/* 3. الصور وتخصيص كل صورة للون محدد */}
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-200/80 shadow-xs space-y-6">
-          <div className="flex items-center justify-between border-b border-gray-100 pb-4">
-            <div className="flex items-center gap-2">
-              <ImageIcon className="w-5 h-5 text-primary-600" />
-              <div>
-                <h2 className="text-lg font-black text-gray-900">صور المنتج وزوايا الألوان</h2>
-                <p className="text-xs text-gray-500">
-                  يمكنك ربط كل صورة بلون معين ليظهر تلقائياً للعملاء
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* منطقة إضافة صور جديدة */}
-          <div className="border-2 border-dashed border-gray-200 hover:border-primary-400 bg-gray-50/50 hover:bg-purple-50/20 rounded-2xl p-6 text-center transition cursor-pointer relative">
-            <input
-              type="file"
-              multiple
-              accept="image/*"
-              onChange={handleImageUpload}
-              className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
-            />
-            <div className="space-y-2 pointer-events-none">
-              <ImageIcon className="w-8 h-8 text-primary-400 mx-auto" />
-              <div className="text-sm font-bold text-gray-800">
-                اضغط هنا أو اسحب الصور لرفعها
-              </div>
-              <div className="text-xs text-gray-400">تدعم PNG, JPG, WEBP وسيقوم النظام بضغطها لتسريع التحميل</div>
-            </div>
-          </div>
-
-          {/* قائمة الصور المرفوعة */}
-          {imageItems.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 pt-4">
-              {imageItems.map((item, index) => (
-                <div
-                  key={item.id}
-                  className="relative bg-gray-50 border border-gray-200 rounded-2xl p-3 space-y-3"
-                >
-                  <div className="relative w-full h-40 bg-white rounded-xl overflow-hidden border border-gray-100">
-                    <Image
-                      src={item.previewUrl}
-                      alt={`معاينة ${index + 1}`}
-                      fill
-                      sizes="(max-width: 768px) 100vw, 33vw"
-                      className="object-contain p-2"
-                    />
-                    {index === 0 && (
-                      <span className="absolute top-2 right-2 bg-primary-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-sm">
-                        الصورة الرئيسية
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-bold text-gray-600">خاصة باللون:</label>
-                    <select
-                      value={item.colorName}
-                      onChange={(e) => updateImageColor(item.id, e.target.value)}
-                      className="w-full px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-primary-500"
-                    >
-                      <option value="">جميع الألوان (عامة)</option>
-                      {colors
-                        .filter((c) => c.trim() !== '')
-                        .map((c, i) => (
-                          <option key={i} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                    </select>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => removeImageItem(item.id)}
-                    className="w-full py-1 text-xs font-bold text-red-600 hover:bg-red-50 rounded-lg transition flex items-center justify-center gap-1 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>حذف الصورة</span>
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        {/* 3. الصور وتخصيص كل صورة للون محدد وإعادة الترتيب */}
+        <ProductImagesManager
+          images={imageItems}
+          onChange={setImageItems}
+          availableColors={colors.map((c) => c.trim()).filter(Boolean)}
+          onFilesSelected={handleFilesSelected}
+          productName={name}
+          title="صور المنتج وزوايا الألوان والترتيب"
+          subtitle="يمكنك ترتيب الصور بالسحب أو الأسهم لتحديد الصورة الرئيسية، وربط كل صورة بلونها المخصص"
+        />
 
         {/* 4. النسخ والأسعار */}
         <div className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-200/80 shadow-xs space-y-6">

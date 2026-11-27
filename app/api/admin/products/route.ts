@@ -230,12 +230,14 @@ export async function PUT(request: Request) {
     const variantsRaw = (formData.get('variants') as string) || '[]';
     const colorsRaw = (formData.get('colors') as string) || '[]';
     const imageColorsRaw = (formData.get('imageColors') as string) || '[]';
+    const imageSortOrdersRaw = (formData.get('imageSortOrders') as string) || '[]';
     const deletedImageIdsRaw = (formData.get('deletedImageIds') as string) || '[]';
     const existingImagesDataRaw = (formData.get('existingImagesData') as string) || '[]';
 
     const variants = JSON.parse(variantsRaw);
     const colors: string[] = JSON.parse(colorsRaw);
     const imageColors: string[] = JSON.parse(imageColorsRaw);
+    const imageSortOrders: number[] = JSON.parse(imageSortOrdersRaw);
     const deletedImageIds: string[] = JSON.parse(deletedImageIdsRaw);
     const existingImagesData: Array<{ id: string; colorName?: string; sortOrder?: number }> =
       JSON.parse(existingImagesDataRaw);
@@ -488,10 +490,14 @@ export async function PUT(request: Request) {
             const assocColorName = imageColors[index]?.trim();
             const assocColorDocId = assocColorName ? colorNameToDocId[assocColorName] : undefined;
 
+            const explicitSortOrder = imageSortOrders[index];
             const imgPayload: any = {
               products: productId,
               fileId,
-              sortOrder: baseSortOrder + index,
+              sortOrder:
+                typeof explicitSortOrder === 'number' && !isNaN(explicitSortOrder)
+                  ? explicitSortOrder
+                  : baseSortOrder + index,
             };
             if (assocColorDocId) {
               imgPayload.color = assocColorDocId;
