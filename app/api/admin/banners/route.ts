@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { databases, storage } from '@/lib/appwrite/server';
+import { listAllDocuments } from '@/lib/appwrite/api';
 import { ID, Query } from 'node-appwrite';
 import { InputFile } from 'node-appwrite/file';
 import { optimizeImage } from '@/lib/imageOptimizer';
@@ -18,8 +19,8 @@ export async function GET(request: Request) {
       queries.push(Query.equal('bannerType', type));
     }
 
-    const res = await databases.listDocuments(DATABASE_ID, 'banners', queries);
-    return NextResponse.json({ success: true, banners: res.documents });
+    const banners = await listAllDocuments('banners', queries);
+    return NextResponse.json({ success: true, banners });
   } catch (error: any) {
     console.error('Error fetching banners:', error);
     return NextResponse.json(

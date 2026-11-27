@@ -12,6 +12,38 @@ function toPlainObject<T>(data: T): T {
     return JSON.parse(JSON.stringify(data));
 }
 
+// دالة لجلب كافة المستندات من Appwrite عبر التصفح التسلسلي (Cursor Pagination) لتجاوز حد الـ 25 الافتراضي
+export async function listAllDocuments<T = any>(
+    collectionId: string,
+    baseQueries: string[] = []
+): Promise<T[]> {
+    const allDocs: T[] = [];
+    const batchSize = 100;
+    let lastId: string | null = null;
+
+    while (true) {
+        const queries = [...baseQueries, Query.limit(batchSize)];
+        if (lastId) {
+            queries.push(Query.cursorAfter(lastId));
+        }
+
+        const res = await databases.listDocuments(DATABASE_ID, collectionId, queries);
+        const docs = (res?.documents || []) as unknown as T[];
+        allDocs.push(...docs);
+
+        if (docs.length < batchSize) {
+            break;
+        }
+        const lastDoc: any = docs[docs.length - 1];
+        if (!lastDoc?.$id || lastDoc.$id === lastId) {
+            break;
+        }
+        lastId = lastDoc.$id;
+    }
+
+    return allDocs;
+}
+
 // دالة مساعدة لتجهيز رابط الصورة من Appwrite Storage أو رابط خارجي
 import { getProductImageUrl } from './utils';
 export { getProductImageUrl };
@@ -28,8 +60,8 @@ async function enrichProducts(products: Product[]): Promise<Product[]> {
     }
 
     try {
-        // تقسيم الـ IDs لمجموعات بحد أقصى 100 لتوافق Appwrite Query.equal
-        const chunkSize = 100;
+        // تقسيم الـ IDs لمجموعات بحد أقصى 50 لتوافق Appwrite Query.equal وضمان عدم تجاوز حد 500
+        const chunkSize = 50;
         const chunks: string[][] = [];
         for (let i = 0; i < productIds.length; i += chunkSize) {
             chunks.push(productIds.slice(i, i + chunkSize));
@@ -162,8 +194,8 @@ export async function getBanners(type?: 'hero' | 'promo'): Promise<Banner[]> {
         if (type) {
             queries.push(Query.equal('bannerType', type));
         }
-        const response = await databases.listDocuments(DATABASE_ID, 'banners', queries);
-        const banners = toPlainObject((response?.documents || []) as unknown as Banner[]);
+        const docs = await listAllDocuments<Banner>('banners', queries);
+        const banners = toPlainObject(docs);
 
         // في حال كان المطلوب سلايدر ولم نجد بنرات محددة كـ hero تحديداً، نعيد البنرات التي ليست promo
         if (type === 'hero') {
@@ -199,12 +231,11 @@ export async function getPromoBanner(): Promise<Banner | null> {
 // 2. جلب التصنيفات
 export async function getCategories(): Promise<Category[]> {
     try {
-        const response = await databases.listDocuments(
-            DATABASE_ID,
-            'categories',
-            [Query.equal('isActive', true), Query.orderAsc('sortOrder')]
-        );
-        return toPlainObject((response?.documents || []) as unknown as Category[]);
+        const docs = await listAllDocuments<Category>('categories', [
+            Query.equal('isActive', true),
+            Query.orderAsc('sortOrder'),
+        ]);
+        return toPlainObject(docs);
     } catch (error) {
         console.error('Error fetching categories:', error);
         return [];
@@ -244,9 +275,8 @@ export async function getProducts(options?: {
       queries.push(Query.equal('isActive', true));
     }
 
-    // جلب المنتجات
-    const response = await databases.listDocuments(DATABASE_ID, 'products', queries);
-    let products = (response?.documents || []) as unknown as Product[];
+    // جلب كافة المنتجات عبر التصفح التسلسلي لتجنب حد الـ 25 منتج الافتراضي في Appwrite
+    let products = await listAllDocuments<Product>('products', queries);
 
     // فلترة القسم محلياً بالتطابق مع ID القسم أو الـ Slug
     if (options?.categoryId && options.categoryId.trim() !== '') {
@@ -409,15 +439,11 @@ export interface NavigationItem {
 
 export async function getNavigationLinks(): Promise<NavigationItem[]> {
   try {
-    const response = await databases.listDocuments(
-      DATABASE_ID,
-      'navigation',
-      [
-        Query.equal('isActive', true),
-        Query.orderAsc('sortOrder')
-      ]
-    );
-    return toPlainObject((response?.documents || []) as unknown as NavigationItem[]);
+    const docs = await listAllDocuments<NavigationItem>('navigation', [
+      Query.equal('isActive', true),
+      Query.orderAsc('sortOrder'),
+    ]);
+    return toPlainObject(docs);
   } catch (error) {
     console.error('Error fetching navigation links:', error);
     return [];
@@ -426,17 +452,12 @@ export async function getNavigationLinks(): Promise<NavigationItem[]> {
 // دالة جلب منتجات العروض والتخفيضات (المرتبطة بصفحة العروض والتبويب الرئيسي)
 export async function getDiscountedProducts(): Promise<Product[]> {
   try {
-    const response = await databases.listDocuments(
-      DATABASE_ID,
-      'products',
-      [
-        Query.equal('isActive', true),
-        Query.orderDesc('$createdAt'),
-        Query.limit(50),
-      ]
-    );
+    const docs = await listAllDocuments<Product>('products', [
+      Query.equal('isActive', true),
+      Query.orderDesc('$createdAt'),
+    ]);
 
-    const enriched = await enrichProducts((response?.documents || []) as unknown as Product[]);
+    const enriched = await enrichProducts(docs);
     // تصفية المنتجات التي وضعها الأدمن في العروض (isOffer == true) أو التي لها سعر مقارنة أكبر من السعر الفعلي
     return enriched.filter(
       (product: any) =>
@@ -509,9 +530,11 @@ export async function getBlogPosts(options?: {
     }
     if (options?.limit) {
       queries.push(Query.limit(options.limit));
+      const response = await databases.listDocuments(DATABASE_ID, 'blog_posts', queries);
+      return toPlainObject((response.documents || []) as unknown as BlogPost[]);
     }
-    const response = await databases.listDocuments(DATABASE_ID, 'blog_posts', queries);
-    return toPlainObject((response.documents || []) as unknown as BlogPost[]);
+    const docs = await listAllDocuments<BlogPost>('blog_posts', queries);
+    return toPlainObject(docs);
   } catch (error) {
     console.error('Error fetching blog posts:', error);
     return [];
@@ -614,8 +637,8 @@ export async function getBioLinks(includeInactive = false): Promise<BioLink[]> {
     if (!includeInactive) {
       queries.push(Query.equal('isActive', true));
     }
-    const res = await databases.listDocuments(DATABASE_ID, 'bio_links', queries);
-    return toPlainObject((res.documents || []) as unknown as BioLink[]);
+    const docs = await listAllDocuments<BioLink>('bio_links', queries);
+    return toPlainObject(docs);
   } catch (err) {
     console.error('Error fetching bio links:', err);
     return [];

@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { databases } from '@/lib/appwrite/client';
+import { Query } from 'appwrite';
 import {
   ArrowRight,
   PlusCircle,
@@ -57,7 +58,7 @@ export default function NewProductPage() {
   useEffect(() => {
     async function fetchCategories() {
       try {
-        const res = await databases.listDocuments(DATABASE_ID, 'categories');
+        const res = await databases.listDocuments(DATABASE_ID, 'categories', [Query.limit(100)]);
         setCategories(res.documents);
         if (res.documents.length > 0) {
           const firstId = res.documents[0].$id;

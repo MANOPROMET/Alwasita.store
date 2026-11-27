@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { databases } from '@/lib/appwrite/server';
+import { listAllDocuments } from '@/lib/appwrite/api';
 import { Query } from 'node-appwrite';
 
 const DATABASE_ID = process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID || 'al_wasita_store';
@@ -10,18 +11,15 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status');
 
-    const queries = [Query.orderDesc('$createdAt'), Query.limit(100)];
+    const queries = [Query.orderDesc('$createdAt')];
     if (status && status !== 'all') {
       queries.push(Query.equal('status', status));
     }
 
-    const [ordersRes, itemsRes] = await Promise.all([
-      databases.listDocuments(DATABASE_ID, 'orders', queries),
-      databases.listDocuments(DATABASE_ID, 'order_items', [Query.limit(500)]),
+    const [orders, items] = await Promise.all([
+      listAllDocuments('orders', queries),
+      listAllDocuments('order_items'),
     ]);
-
-    const orders = ordersRes.documents;
-    const items = itemsRes.documents;
 
     // ربط عناصر كل طلب به
     const fullOrders = orders.map((order) => {
@@ -64,6 +62,7 @@ export async function PATCH(request: Request) {
     // جلب معرفات عناصر الطلب لتمريرها مع التحديث لضمان مطابقة بنية العلاقة في Appwrite
     const itemsRes = await databases.listDocuments(DATABASE_ID, 'order_items', [
       Query.equal('order', orderId),
+      Query.limit(100),
     ]);
     const itemIds = itemsRes.documents.map((d) => d.$id);
 

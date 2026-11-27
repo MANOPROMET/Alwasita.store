@@ -563,6 +563,7 @@ export async function DELETE(request: Request) {
     // أ) حذف الصور المرتبطة وملفاتها من التخزين أولاً
     const imgs = await databases.listDocuments(DATABASE_ID, 'product_images', [
       Query.equal('products', productId),
+      Query.limit(100),
     ]);
     await Promise.all(
       imgs.documents.map(async (img) => {
@@ -580,6 +581,7 @@ export async function DELETE(request: Request) {
     // ب) حذف النسخ المرتبطة
     const vars = await databases.listDocuments(DATABASE_ID, 'product_variants', [
       Query.equal('products', productId),
+      Query.limit(100),
     ]);
     await Promise.all(
       vars.documents.map((v) => databases.deleteDocument(DATABASE_ID, 'product_variants', v.$id))
@@ -588,6 +590,7 @@ export async function DELETE(request: Request) {
     // ج) حذف الألوان المرتبطة
     const cols = await databases.listDocuments(DATABASE_ID, 'product_colors', [
       Query.equal('products', productId),
+      Query.limit(100),
     ]);
     await Promise.all(
       cols.documents.map((c) => databases.deleteDocument(DATABASE_ID, 'product_colors', c.$id))

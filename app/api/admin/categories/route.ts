@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { databases } from '@/lib/appwrite/server';
+import { listAllDocuments } from '@/lib/appwrite/api';
 import { ID, Query } from 'node-appwrite';
 
 const DATABASE_ID = process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID || 'al_wasita_store';
@@ -7,13 +8,10 @@ const DATABASE_ID = process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID || 'al_wasita_s
 // 1. جلب كافة الفئات مع عدد المنتجات التابعة لها
 export async function GET() {
   try {
-    const [catsRes, productsRes] = await Promise.all([
-      databases.listDocuments(DATABASE_ID, 'categories', [Query.orderAsc('sortOrder')]),
-      databases.listDocuments(DATABASE_ID, 'products', [Query.limit(100)]),
+    const [categories, products] = await Promise.all([
+      listAllDocuments('categories', [Query.orderAsc('sortOrder')]),
+      listAllDocuments('products'),
     ]);
-
-    const categories = catsRes.documents;
-    const products = productsRes.documents;
 
     // احتساب عدد المنتجات في كل قسم
     const categoriesWithCount = categories.map((cat) => {

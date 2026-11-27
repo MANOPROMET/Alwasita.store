@@ -1,25 +1,15 @@
 import { NextResponse } from 'next/server';
-import { databases } from '@/lib/appwrite/server';
+import { listAllDocuments } from '@/lib/appwrite/api';
 import { Query } from 'node-appwrite';
-
-const DATABASE_ID = process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID || 'al_wasita_store';
 
 export async function GET() {
   try {
-    const [productsRes, categoriesRes, ordersRes, bannersRes] = await Promise.all([
-      databases.listDocuments(DATABASE_ID, 'products', [Query.limit(200)]),
-      databases.listDocuments(DATABASE_ID, 'categories', [Query.limit(50)]),
-      databases.listDocuments(DATABASE_ID, 'orders', [
-        Query.orderDesc('$createdAt'),
-        Query.limit(100),
-      ]),
-      databases.listDocuments(DATABASE_ID, 'banners', [Query.limit(50)]),
+    const [products, categories, orders, banners] = await Promise.all([
+      listAllDocuments('products'),
+      listAllDocuments('categories'),
+      listAllDocuments('orders', [Query.orderDesc('$createdAt')]),
+      listAllDocuments('banners'),
     ]);
-
-    const products = productsRes.documents;
-    const categories = categoriesRes.documents;
-    const orders = ordersRes.documents;
-    const banners = bannersRes.documents;
 
     const activeProducts = products.filter((p: any) => p.isActive).length;
     const pendingOrders = orders.filter((o: any) => o.status === 'pending').length;
