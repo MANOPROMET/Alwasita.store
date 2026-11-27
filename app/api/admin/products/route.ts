@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { databases, storage } from '@/lib/appwrite/server';
 import { ID, Query } from 'node-appwrite';
 import { InputFile } from 'node-appwrite/file';
@@ -7,6 +8,17 @@ import { optimizeImage } from '@/lib/imageOptimizer';
 
 const DATABASE_ID = process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID || 'al_wasita_store';
 const BUCKET_ID = process.env.NEXT_PUBLIC_APPWRITE_BUCKET_ID || 'products';
+
+function revalidateProductRoutes(productId?: string) {
+  revalidatePath('/admin/products');
+  revalidatePath('/products');
+  revalidatePath('/');
+  revalidatePath('/offers');
+  if (productId) {
+    revalidatePath(`/products/${productId}`);
+    revalidatePath(`/admin/products/edit/${productId}`);
+  }
+}
 
 // 0. جلب كافة المنتجات للأدمن مع أسعارها وصورها
 export async function GET() {
@@ -181,6 +193,7 @@ export async function POST(request: Request) {
 
     await Promise.all([createVariantsPromise, createImagesPromise]);
 
+    revalidateProductRoutes(productId);
     return NextResponse.json({ success: true, productId });
   } catch (error: any) {
     console.error('API Error creating product:', error);
@@ -261,45 +274,97 @@ export async function PUT(request: Request) {
 
     await databases.updateDocument(DATABASE_ID, 'products', productId, productPayload);
 
-    // 2. تحديث الألوان بالتوازي (إذا تم إرسالها)
+    // 2. مزامنة الألوان بأمان (الحفاظ على معرفات الألوان القائمة لمنع حذف الصور المرتبطة بها)
     const colorNameToDocId: Record<string, string> = {};
+    const existingColorsRes = await databases.listDocuments(DATABASE_ID, 'product_colors', [
+      Query.equal('products', productId),
+      Query.limit(100),
+    ]);
+    const existingColors = existingColorsRes.documents;
+
     if (formData.has('colors')) {
-      const existingColors = await databases.listDocuments(DATABASE_ID, 'product_colors', [
-        Query.equal('products', productId),
-        Query.limit(100),
-      ]);
-      await Promise.all(
-        existingColors.documents.map((c) =>
-          databases.deleteDocument(DATABASE_ID, 'product_colors', c.$id)
-        )
-      );
-
+      const seenNames = new Set<string>();
       const validColors = (colors || [])
-        .map((c, i) => ({ name: (c || '').trim(), sortOrder: i }))
-        .filter((c) => c.name);
+        .map((c) => (c || '').trim())
+        .filter((name) => {
+          if (!name || seenNames.has(name)) return false;
+          seenNames.add(name);
+          return true;
+        })
+        .map((name, i) => ({ name, sortOrder: i }));
 
-      if (validColors.length > 0) {
-        const createdColors = await Promise.all(
-          validColors.map(({ name: cName, sortOrder }) =>
-            databases.createDocument(DATABASE_ID, 'product_colors', ID.unique(), {
-              products: productId,
-              name: cName,
-              isAvailable: true,
-              sortOrder,
-            })
-          )
-        );
-        createdColors.forEach((doc) => {
-          colorNameToDocId[doc.name] = doc.$id;
-        });
+      const existingByName = new Map<string, any>();
+      existingColors.forEach((doc) => {
+        if (!existingByName.has(doc.name)) {
+          existingByName.set(doc.name, doc);
+        }
+      });
+
+      const retainedColorIds = new Set<string>();
+      const colorsToCreate: Array<{ name: string; sortOrder: number }> = [];
+      const colorsToUpdate: Array<{ id: string; sortOrder: number }> = [];
+
+      for (const item of validColors) {
+        const existingDoc = existingByName.get(item.name);
+        if (existingDoc) {
+          colorNameToDocId[item.name] = existingDoc.$id;
+          retainedColorIds.add(existingDoc.$id);
+          if (existingDoc.sortOrder !== item.sortOrder) {
+            colorsToUpdate.push({ id: existingDoc.$id, sortOrder: item.sortOrder });
+          }
+        } else {
+          colorsToCreate.push(item);
+        }
       }
+
+      const removedColorDocs = existingColors.filter((doc) => !retainedColorIds.has(doc.$id));
+
+      // فك ارتباط أي صور بالألوان المحذوفة قبل حذف مستند اللون
+      if (removedColorDocs.length > 0) {
+        const removedColorIdSet = new Set(removedColorDocs.map((d) => d.$id));
+        const currentImagesRes = await databases.listDocuments(DATABASE_ID, 'product_images', [
+          Query.equal('products', productId),
+          Query.limit(100),
+        ]);
+        await Promise.all(
+          currentImagesRes.documents.map(async (imgDoc: any) => {
+            const imgColorId =
+              typeof imgDoc.color === 'string' ? imgDoc.color : imgDoc.color?.$id;
+            if (imgColorId && removedColorIdSet.has(imgColorId)) {
+              try {
+                await databases.updateDocument(DATABASE_ID, 'product_images', imgDoc.$id, {
+                  color: null,
+                });
+              } catch (unlinkErr) {
+                console.warn(`Could not unlink color from image ${imgDoc.$id}:`, unlinkErr);
+              }
+            }
+          })
+        );
+      }
+
+      await Promise.all([
+        ...colorsToUpdate.map((u) =>
+          databases.updateDocument(DATABASE_ID, 'product_colors', u.id, {
+            sortOrder: u.sortOrder,
+          })
+        ),
+        ...removedColorDocs.map((c) =>
+          databases.deleteDocument(DATABASE_ID, 'product_colors', c.$id)
+        ),
+        ...colorsToCreate.map(async ({ name: cName, sortOrder }) => {
+          const created = await databases.createDocument(DATABASE_ID, 'product_colors', ID.unique(), {
+            products: productId,
+            name: cName,
+            isAvailable: true,
+            sortOrder,
+          });
+          colorNameToDocId[created.name] = created.$id;
+        }),
+      ]);
     } else {
       // في حال لم يتم إرسال مصفوفة ألوان جديدة، نجلب الألوان الحالية لنحافظ على ربط الصور
-      const existingColors = await databases.listDocuments(DATABASE_ID, 'product_colors', [
-        Query.equal('products', productId),
-        Query.limit(100),
-      ]);
-      existingColors.documents.forEach((doc) => {
+      existingColors.forEach((doc) => {
         colorNameToDocId[doc.name] = doc.$id;
       });
     }
@@ -440,6 +505,7 @@ export async function PUT(request: Request) {
 
     await Promise.all([variantsPromise, imagesPromise]);
 
+    revalidateProductRoutes(productId);
     return NextResponse.json({ success: true, productId });
   } catch (error: any) {
     console.error('API Error updating product:', error);
@@ -467,6 +533,7 @@ export async function PATCH(request: Request) {
     if (isOutOfStock !== undefined) payload.isOutOfStock = Boolean(isOutOfStock);
 
     const updated = await databases.updateDocument(DATABASE_ID, 'products', id, payload);
+    revalidateProductRoutes(id);
     return NextResponse.json({ success: true, product: updated });
   } catch (error: any) {
     console.error('API Error patching product:', error);
@@ -487,23 +554,7 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: 'معرف المنتج مطلوب' }, { status: 400 });
     }
 
-    // أ) حذف النسخ المرتبطة
-    const vars = await databases.listDocuments(DATABASE_ID, 'product_variants', [
-      Query.equal('products', productId),
-    ]);
-    await Promise.all(
-      vars.documents.map((v) => databases.deleteDocument(DATABASE_ID, 'product_variants', v.$id))
-    );
-
-    // ب) حذف الألوان المرتبطة
-    const cols = await databases.listDocuments(DATABASE_ID, 'product_colors', [
-      Query.equal('products', productId),
-    ]);
-    await Promise.all(
-      cols.documents.map((c) => databases.deleteDocument(DATABASE_ID, 'product_colors', c.$id))
-    );
-
-    // ج) حذف الصور المرتبطة وملفاتها من التخزين
+    // أ) حذف الصور المرتبطة وملفاتها من التخزين أولاً
     const imgs = await databases.listDocuments(DATABASE_ID, 'product_images', [
       Query.equal('products', productId),
     ]);
@@ -520,9 +571,26 @@ export async function DELETE(request: Request) {
       })
     );
 
+    // ب) حذف النسخ المرتبطة
+    const vars = await databases.listDocuments(DATABASE_ID, 'product_variants', [
+      Query.equal('products', productId),
+    ]);
+    await Promise.all(
+      vars.documents.map((v) => databases.deleteDocument(DATABASE_ID, 'product_variants', v.$id))
+    );
+
+    // ج) حذف الألوان المرتبطة
+    const cols = await databases.listDocuments(DATABASE_ID, 'product_colors', [
+      Query.equal('products', productId),
+    ]);
+    await Promise.all(
+      cols.documents.map((c) => databases.deleteDocument(DATABASE_ID, 'product_colors', c.$id))
+    );
+
     // د) حذف مستند المنتج نفسه
     await databases.deleteDocument(DATABASE_ID, 'products', productId);
 
+    revalidateProductRoutes(productId);
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error('API Error deleting product:', error);

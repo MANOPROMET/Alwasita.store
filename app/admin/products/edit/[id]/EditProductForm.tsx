@@ -148,14 +148,16 @@ export default function EditProductForm({
   // 2. صور جديدة للرفع مع تحديد ألوانها
   const [newImages, setNewImages] = useState<NewImageItem[]>([]);
 
-  // تنظيف عناوين المعاينة المؤقتة عند انتهاء الكومبوننت
+  // تنظيف عناوين المعاينة المؤقتة عند إغلاق الصفحة فقط
+  const newImagesRef = React.useRef<NewImageItem[]>([]);
+  newImagesRef.current = newImages;
   useEffect(() => {
     return () => {
-      newImages.forEach((item) => {
+      newImagesRef.current.forEach((item) => {
         if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
       });
     };
-  }, [newImages]);
+  }, []);
 
   // إدارة الصور الحالية
   const removeExistingImage = (idToRemove: string) => {
