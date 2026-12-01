@@ -3,7 +3,7 @@
 
 import Link from 'next/link';
 import { useWishlist } from '@/context/WishlistContext';
-import ProductCard from '@/app/components/ProductCard';
+import LoadMoreProductGrid from '@/app/components/LoadMoreProductGrid';
 import { Heart, ChevronLeft, ArrowLeft, Trash2, ShoppingBag } from 'lucide-react';
 
 export default function WishlistPage() {
@@ -58,13 +58,14 @@ export default function WishlistPage() {
           )}
         </div>
 
-        {/* شبكة المنتجات المفضلة */}
+        {/* شبكة المنتجات المفضلة مع العرض التدريجي */}
         {wishlistCount > 0 ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-            {wishlist.map((product) => (
-              <ProductCard key={product.$id} product={product} />
-            ))}
-          </div>
+          <LoadMoreProductGrid
+            products={wishlist}
+            pageSize={12}
+            resetKey="wishlist"
+            gridClassName="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6"
+          />
         ) : (
           <div className="p-12 sm:p-16 text-center bg-white rounded-3xl border border-gray-200/80 shadow-xs max-w-xl mx-auto space-y-5">
             <div className="w-20 h-20 rounded-full bg-rose-50 text-rose-400 mx-auto flex items-center justify-center">

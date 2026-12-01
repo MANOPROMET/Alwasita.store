@@ -6,9 +6,7 @@ import CategoryGrid from './components/CategoryGrid';
 import HomeShowcase from './components/HomeShowcase';
 import {
   getCategories,
-  getFeaturedProducts,
-  getLatestProducts,
-  getDiscountedProducts,
+  getProducts,
   getBanners,
   getPromoBanner,
   getProductById,
@@ -28,25 +26,26 @@ export const revalidate = 60;
 export default async function HomePage() {
   const [
     categories,
-    featuredProducts,
-    latestProducts,
-    discountedProducts,
+    allActiveProducts,
     heroBanners,
     promoBanner,
     settings,
   ] = await Promise.all([
     getCategories(),
-    getFeaturedProducts(8),
-    getLatestProducts(8),
-    getDiscountedProducts(),
+    getProducts({ sortBy: 'newest' }),
     getBanners('hero'),
     getPromoBanner(),
     getStoreSettings(),
   ]);
 
-  // تجهيز مجموعة المنتجات المتاحة للسلايدر دون الحاجة لجلب كامل قاعدة البيانات
-  const knownProducts = [...latestProducts, ...featuredProducts, ...discountedProducts];
-  const knownIds = new Set(knownProducts.map((p) => p.$id));
+  const latestProducts = allActiveProducts;
+  const featuredProducts = allActiveProducts.filter((p) => Boolean(p.isFeatured));
+  const discountedProducts = allActiveProducts.filter(
+    (p) => Boolean(p.isOffer) || (p.compareAtPrice && p.compareAtPrice > p.price)
+  );
+
+  // تجهيز مجموعة المنتجات المتاحة للسلايدر
+  const knownIds = new Set(allActiveProducts.map((p) => p.$id));
   const missingBannerIds = (heroBanners || [])
     .filter((b) => b.linkType === 'product' && b.productId && !knownIds.has(b.productId))
     .map((b) => b.productId as string);
@@ -55,7 +54,7 @@ export default async function HomePage() {
     ? (await Promise.all(missingBannerIds.map((id) => getProductById(id)))).filter(Boolean) as Product[]
     : [];
 
-  const sliderProductsPool = [...knownProducts, ...extraBannerProducts];
+  const sliderProductsPool = [...allActiveProducts, ...extraBannerProducts];
 
   const whatsappPhone = (settings?.whatsappNumber || '967771211394').replace(/[^\d]/g, '');
 

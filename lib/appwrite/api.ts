@@ -45,8 +45,8 @@ export async function listAllDocuments<T = any>(
 }
 
 // دالة مساعدة لتجهيز رابط الصورة من Appwrite Storage أو رابط خارجي
-import { getProductImageUrl } from './utils';
-export { getProductImageUrl };
+import { getProductImageUrl, sortProductsByAvailability } from './utils';
+export { getProductImageUrl, sortProductsByAvailability };
 
 // دالة لجلب الصور والألوان والنسخ لكل منتج دفعة واحدة (Batching) لتفادي استنزاف الاتصالات وتسريع الاستجابة بنسبة 90%+
 async function enrichProducts(products: Product[]): Promise<Product[]> {
@@ -242,18 +242,17 @@ export async function getCategories(): Promise<Category[]> {
     }
 }
 
-// 3. جلب المنتجات المميزة (الأكثر طلباً) المحددة من الإدارة
-export async function getFeaturedProducts(limit = 8): Promise<Product[]> {
+// 3. جلب المنتجات المميزة (الأكثر طلباً) المحددة من الإدارة مع أولوية التوفر
+export async function getFeaturedProducts(limit?: number): Promise<Product[]> {
     try {
-        // البحث عن المنتجات المميزة المحددة صراحة كـ isFeatured
-        const featuredRes = await databases.listDocuments(
-            DATABASE_ID,
-            'products',
-            [Query.equal('isActive', true), Query.equal('isFeatured', true), Query.limit(limit)]
-        );
+        const docs = await listAllDocuments<Product>('products', [
+            Query.equal('isActive', true),
+            Query.equal('isFeatured', true),
+            Query.orderDesc('$createdAt'),
+        ]);
 
-        const products = (featuredRes?.documents || []) as unknown as Product[];
-        return await enrichProducts(products);
+        const enriched = sortProductsByAvailability(await enrichProducts(docs));
+        return typeof limit === 'number' && limit > 0 ? enriched.slice(0, limit) : enriched;
     } catch (error) {
         console.error('Error fetching featured products:', error);
         return [];
@@ -329,7 +328,10 @@ export async function getProducts(options?: {
       });
     }
 
-    return enrichedProducts;
+    // في الواجهة العامة: تُرتب المنتجات المتوفرة أولاً وتُرحّل المنتجات التي نفدت كميتها إلى نهاية القائمة
+    return options?.includeInactive
+      ? enrichedProducts
+      : sortProductsByAvailability(enrichedProducts);
   } catch (error) {
     console.error('Error fetching products:', error);
     return [];
@@ -408,19 +410,15 @@ export async function getStoreSettings(): Promise<StoreSettings> {
         telegramUrl: '',
     };
 }
-// أضف هذه الدالة في lib/appwrite/api.ts
-export async function getLatestProducts(limit = 8): Promise<Product[]> {
+// جلب أحدث المنتجات مع أولوية التوفر
+export async function getLatestProducts(limit?: number): Promise<Product[]> {
   try {
-    const response = await databases.listDocuments(
-      DATABASE_ID,
-      'products',
-      [
-        Query.equal('isActive', true),
-        Query.orderDesc('$createdAt'),
-        Query.limit(limit)
-      ]
-    );
-    return await enrichProducts((response?.documents || []) as unknown as Product[]);
+    const docs = await listAllDocuments<Product>('products', [
+      Query.equal('isActive', true),
+      Query.orderDesc('$createdAt'),
+    ]);
+    const enriched = sortProductsByAvailability(await enrichProducts(docs));
+    return typeof limit === 'number' && limit > 0 ? enriched.slice(0, limit) : enriched;
   } catch (error) {
     console.error('Error fetching latest products:', error);
     return [];
@@ -459,11 +457,12 @@ export async function getDiscountedProducts(): Promise<Product[]> {
 
     const enriched = await enrichProducts(docs);
     // تصفية المنتجات التي وضعها الأدمن في العروض (isOffer == true) أو التي لها سعر مقارنة أكبر من السعر الفعلي
-    return enriched.filter(
+    const discounted = enriched.filter(
       (product: any) =>
         Boolean(product.isOffer) ||
         (product.compareAtPrice && product.compareAtPrice > product.price)
     );
+    return sortProductsByAvailability(discounted);
   } catch (error) {
     console.error('Error fetching discounted products:', error);
     return [];

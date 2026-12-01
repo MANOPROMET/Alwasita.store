@@ -1,9 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import ProductCard from './ProductCard';
+import LoadMoreProductGrid from './LoadMoreProductGrid';
 import { Product } from '@/types';
-import { Sparkles, Clock, Flame, ArrowLeft } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 
 interface HomeShowcaseProps {
@@ -96,13 +96,14 @@ export default function HomeShowcase({
         </div>
       </div>
 
-      {/* شبكة المنتجات النشطة */}
+      {/* شبكة المنتجات النشطة مع العرض التدريجي (12 منتج في كل دفعة) */}
       {activeProducts.length > 0 ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-          {activeProducts.map((product) => (
-            <ProductCard key={product.$id} product={product} />
-          ))}
-        </div>
+        <LoadMoreProductGrid
+          products={activeProducts}
+          pageSize={12}
+          resetKey={activeTab}
+          gridClassName="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6"
+        />
       ) : (
         <div className="p-12 text-center text-gray-500 bg-gray-50/70 rounded-3xl border border-gray-200/80 space-y-1">
           <p className="font-bold text-sm text-gray-700">

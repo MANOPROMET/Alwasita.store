@@ -34,3 +34,25 @@ export function getProductImageUrl(fileId?: string, options?: ImageUrlOptions): 
 
   return `${endpoint}/storage/buckets/${bucketId}/files/${fileId}/view?project=${project}`;
 }
+
+/**
+ * ترتيب المنتجات بحيث تظهر المنتجات المتوفرة أولاً
+ * وتُرحّل المنتجات التي نفدت كميتها إلى نهاية القائمة مع الحفاظ على الترتيب النسبي
+ */
+export function sortProductsByAvailability<T extends { isOutOfStock?: boolean }>(
+  products: T[]
+): T[] {
+  if (!Array.isArray(products) || products.length === 0) return [];
+  const available: T[] = [];
+  const outOfStock: T[] = [];
+
+  for (const product of products) {
+    if (product?.isOutOfStock) {
+      outOfStock.push(product);
+    } else {
+      available.push(product);
+    }
+  }
+
+  return [...available, ...outOfStock];
+}

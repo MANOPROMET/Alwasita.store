@@ -1,6 +1,6 @@
 // app/products/page.tsx
 import Link from 'next/link';
-import ProductCard from '../components/ProductCard';
+import LoadMoreProductGrid from '../components/LoadMoreProductGrid';
 import { getCategories, getProducts } from '@/lib/appwrite/api';
 import { Search, X, SlidersHorizontal, PackageOpen, ChevronLeft } from 'lucide-react';
 
@@ -218,13 +218,14 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
           </div>
         </div>
 
-        {/* 4. شبكة المنتجات */}
+        {/* 4. شبكة المنتجات مع العرض التدريجي (12 منتج في كل دفعة) */}
         {products.length > 0 ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-6">
-            {products.map((product) => (
-              <ProductCard key={product.$id} product={product} />
-            ))}
-          </div>
+          <LoadMoreProductGrid
+            products={products}
+            pageSize={12}
+            resetKey={`${selectedCategory || 'all'}|${searchQuery || ''}|${currentSort}`}
+            gridClassName="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-6"
+          />
         ) : (
           /* حالة عدم وجود منتجات (Empty State) */
           <div className="bg-white rounded-3xl border border-gray-200/80 p-8 sm:p-12 text-center flex flex-col items-center justify-center gap-3 sm:gap-4 shadow-sm my-6">

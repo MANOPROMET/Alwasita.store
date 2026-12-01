@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import ProductCard from '../components/ProductCard';
+import LoadMoreProductGrid from '../components/LoadMoreProductGrid';
 import { getDiscountedProducts, getLatestProducts } from '@/lib/appwrite/api';
 import { Tag, ShoppingBag, ChevronLeft } from 'lucide-react';
 
@@ -10,7 +10,7 @@ export const revalidate = 0;
 export default async function OffersPage() {
   const [discountedProducts, latestProducts] = await Promise.all([
     getDiscountedProducts(),
-    getLatestProducts(12),
+    getLatestProducts(),
   ]);
 
   // إذا وُجدت منتجات عليها خصم مباشر تُعرض، وإلا تُعرض أحدث المنتجات كعروض حصرية بدلاً من ترك الصفحة فارغة
@@ -76,13 +76,14 @@ export default async function OffersPage() {
             </span>
           </div>
 
-          {/* شبكة كاردات العروض */}
+          {/* شبكة كاردات العروض مع العرض التدريجي (12 منتج في كل دفعة) */}
           {displayProducts.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-6">
-              {displayProducts.map((product) => (
-                <ProductCard key={product.$id} product={product} />
-              ))}
-            </div>
+            <LoadMoreProductGrid
+              products={displayProducts}
+              pageSize={12}
+              resetKey={hasRealDiscounts ? 'offers' : 'latest'}
+              gridClassName="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-6"
+            />
           ) : (
             /* في حال عدم وجود أي منتجات في المتجر */
             <div className="bg-white rounded-3xl border border-gray-200/80 p-12 text-center flex flex-col items-center justify-center gap-4 shadow-sm">
