@@ -3,33 +3,10 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { Category } from '@/types';
+import { resolveCategoryImageUrl } from '@/lib/appwrite/utils';
 
 interface CategoryGridProps {
   categories: Category[];
-}
-
-function getCategoryImage(name: string): { image: string; isFallback: boolean } {
-  const n = (name || '').toLowerCase();
-
-  if (n.includes('هاتف') || n.includes('هواتف') || n.includes('جوال') || n.includes('جوالات') || n.includes('smartphones') || n.includes('mobile')) {
-    return { image: '/phoneP.jpeg', isFallback: false };
-  }
-  if (n.includes('ملحق') || n.includes('ملحقات') || n.includes('شواحن') || n.includes('شاحن') || n.includes('accessories')) {
-    return { image: '/AccessoriesP.jpeg', isFallback: false };
-  }
-  if (n.includes('لوحي') || n.includes('تابلت') || n.includes('ايباد') || n.includes('tablet')) {
-    return { image: '/TabletP.jpeg', isFallback: false };
-  }
-  if (n.includes('شبك') || n.includes('راوتر') || n.includes('روتر') || n.includes('مودم') || n.includes('network')) {
-    return { image: '/Network_devicesP.jpeg', isFallback: false };
-  }
-
-  // تنبيه في حال وجود قسم ليس له صورة مخصصة في مجلد public
-  if (typeof window !== 'undefined') {
-    console.warn(`[CategoryGrid] تنبيه: لا توجد صورة مخصصة للقسم "${name}" في مجلد public، تم استخدام phoneP.jpeg كصورة بديلة مؤقتة.`);
-  }
-
-  return { image: '/phoneP.jpeg', isFallback: true };
 }
 
 export default function CategoryGrid({ categories }: CategoryGridProps) {
@@ -44,10 +21,10 @@ export default function CategoryGrid({ categories }: CategoryGridProps) {
         </h3>
       </div>
 
-      {/* شبكة الأقسام مع الصور الحقيقية من مجلد public */}
+      {/* شبكة الأقسام مع الصور المخصصة أو الافتراضية */}
       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {categories.map((cat) => {
-          const { image } = getCategoryImage(cat.name);
+          const { src: image } = resolveCategoryImageUrl(cat);
 
           return (
             <Link

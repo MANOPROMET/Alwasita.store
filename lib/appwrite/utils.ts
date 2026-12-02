@@ -56,3 +56,64 @@ export function sortProductsByAvailability<T extends { isOutOfStock?: boolean }>
 
   return [...available, ...outOfStock];
 }
+
+export function getCategoryFallbackImage(name: string, slug?: string): string {
+  const n = `${name || ''} ${slug || ''}`.toLowerCase();
+
+  if (
+    n.includes('هاتف') ||
+    n.includes('هواتف') ||
+    n.includes('جوال') ||
+    n.includes('جوالات') ||
+    n.includes('smartphone') ||
+    n.includes('mobile')
+  ) {
+    return '/phoneP.jpeg';
+  }
+  if (
+    n.includes('ملحق') ||
+    n.includes('ملحقات') ||
+    n.includes('شواحن') ||
+    n.includes('شاحن') ||
+    n.includes('accessor')
+  ) {
+    return '/AccessoriesP.jpeg';
+  }
+  if (
+    n.includes('لوحي') ||
+    n.includes('تابلت') ||
+    n.includes('ايباد') ||
+    n.includes('tablet')
+  ) {
+    return '/TabletP.jpeg';
+  }
+  if (
+    n.includes('شبك') ||
+    n.includes('راوتر') ||
+    n.includes('روتر') ||
+    n.includes('مودم') ||
+    n.includes('network')
+  ) {
+    return '/Network_devicesP.jpeg';
+  }
+
+  return '/phoneP.jpeg';
+}
+
+export function resolveCategoryImageUrl(category: {
+  name: string;
+  slug?: string;
+  imageFileId?: string | null;
+}): { src: string; isCustom: boolean } {
+  const fileId = category.imageFileId?.trim();
+  if (fileId) {
+    return {
+      src: getProductImageUrl(fileId),
+      isCustom: true,
+    };
+  }
+  return {
+    src: getCategoryFallbackImage(category.name, category.slug),
+    isCustom: false,
+  };
+}
